@@ -1,0 +1,21 @@
+# Build outputs and caches
+build/
+data/
+out/
+dist/
+*.o
+*.a
+
+# Large intermediate / compiled language model artifacts
+*.arpa
+*.gram
+*.tar.zst
+*.zip
+*.lm
+*.lm.predict
+*.bin
+wanxiang_dump.tsv
+data/*.tsv
+
+# OS files
+.DS_Store

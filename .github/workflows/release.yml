@@ -1,0 +1,186 @@
+name: Build and Release Prebuilt Language Models
+
+on:
+  workflow_dispatch:
+    inputs:
+      presets:
+        description: "Space-separated presets to build (balanced, standard, xl)"
+        required: true
+        default: "balanced standard xl"
+        type: string
+      tag:
+        description: "Release tag (leave empty for vYYYY.MM.DD)"
+        required: false
+        default: ""
+        type: string
+      use_extra_1g:
+        description: "Include dicts/extra_1g_ai.txt modern AI/tech unigrams"
+        required: true
+        default: true
+        type: boolean
+      force_release:
+        description: "Create release even if upstream SHA256 matches latest release"
+        required: true
+        default: true
+        type: boolean
+  schedule:
+    - cron: "0 4 1 * *"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build & LibIME dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            g++ make zstd curl tar zip unzip \
+            libime-bin libimecore-dev libimepinyin-dev libime-data libime-data-language-model \
+            libfcitx5utils-dev libboost-dev pkg-config
+
+      - name: Build pipeline and benchmark tools
+        run: |
+          make
+          make bench
+
+      - name: Run build pipeline
+        env:
+          PRESETS: ${{ inputs.presets || 'balanced standard xl' }}
+          USE_EXTRA_1G: ${{ github.event_name == 'schedule' || inputs.use_extra_1g }}
+        run: |
+          EXTRA_FLAG=""
+          if [[ "${USE_EXTRA_1G}" != "true" ]]; then
+            EXTRA_FLAG="--no-extra-1g"
+          fi
+          ./scripts/build.sh \
+            --presets "${PRESETS}" \
+            ${EXTRA_FLAG} \
+            --out-dir out/release \
+            --cleanup-intermediate
+
+      - name: Check whether upstream inputs changed (for scheduled runs)
+        id: check_upstream
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE_RELEASE: ${{ github.event_name == 'schedule' && 'false' || inputs.force_release }}
+        run: |
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          if [[ "${FORCE_RELEASE}" == "true" ]]; then
+            exit 0
+          fi
+          mkdir -p /tmp/prev_release
+          if gh release download --pattern "UPSTREAM_INFO.txt" --dir /tmp/prev_release 2>/dev/null; then
+            if cmp -s /tmp/prev_release/UPSTREAM_INFO.txt out/release/UPSTREAM_INFO.txt; then
+              echo "Upstream checksums unchanged; skipping scheduled release."
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Run LibIME accuracy and latency benchmark
+        if: steps.check_upstream.outputs.should_release == 'true'
+        env:
+          PRESETS: ${{ inputs.presets || 'balanced standard xl' }}
+        run: |
+          SC_DICT="$(find /usr/share/libime -name 'sc.dict' | head -n 1)"
+          ORIG_LM="$(find /usr/lib /usr/share -name 'zh_CN.lm' | head -n 1)"
+          echo "Using SC_DICT=${SC_DICT}"
+          echo "Using ORIG_LM=${ORIG_LM}"
+          LM_ARGS=()
+          if [[ -n "${ORIG_LM}" ]]; then
+            LM_ARGS+=("${ORIG_LM}")
+          fi
+          for p in ${PRESETS}; do
+            if [[ -f "out/release/${p}/zh_CN.lm" ]]; then
+              LM_ARGS+=("out/release/${p}/zh_CN.lm")
+            fi
+          done
+          ./build/bench_libime --cases bench/cases.tsv "${SC_DICT}" - - "${LM_ARGS[@]}" | tee out/release/BENCHMARK.txt
+
+      - name: Package release archives and checksums
+        if: steps.check_upstream.outputs.should_release == 'true'
+        id: pkg
+        env:
+          PRESETS: ${{ inputs.presets || 'balanced standard xl' }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG}"
+          if [[ -z "${TAG}" ]]; then
+            TAG="v$(date -u +%Y.%m.%d)"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          mkdir -p dist
+          cp out/release/UPSTREAM_INFO.txt dist/UPSTREAM_INFO.txt
+          cp out/release/BENCHMARK.txt dist/BENCHMARK.txt
+
+          for p in ${PRESETS}; do
+            P_DIR="out/release/${p}"
+            [[ -f "${P_DIR}/zh_CN.lm" && -f "${P_DIR}/zh_CN.lm.predict" ]] || continue
+            STAGE="dist/stage-${p}"
+            mkdir -p "${STAGE}"
+            cp "${P_DIR}/zh_CN.lm" "${STAGE}/"
+            cp "${P_DIR}/zh_CN.lm.predict" "${STAGE}/"
+            cp LICENSE NOTICE out/release/UPSTREAM_INFO.txt "${STAGE}/"
+            ZIP_NAME="fcitx5-wanxiang-lm-${p}-${TAG}.zip"
+            (cd "${STAGE}" && zip -9 "../../dist/${ZIP_NAME}" zh_CN.lm zh_CN.lm.predict LICENSE NOTICE UPSTREAM_INFO.txt)
+            rm -rf "${STAGE}"
+          done
+
+          (cd dist && sha256sum *.zip UPSTREAM_INFO.txt BENCHMARK.txt > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Generate release notes
+        if: steps.check_upstream.outputs.should_release == 'true'
+        run: |
+          cat > dist/RELEASE_NOTES.md <<'EOF'
+          ## Prebuilt Wanxiang-blended Fcitx5/LibIME Language Models (`zh_CN.lm` + `zh_CN.lm.predict`)
+
+          Drop-in replacement for native Fcitx5 Pinyin on **Linux**, **macOS (`fcitx5-macos`)**, and **Android (`fcitx5-android`)** — zero client code changes required.
+
+          ### Presets Included
+          | Archive | Size | Preset | Notes |
+          | :--- | :---: | :---: | :--- |
+          | `fcitx5-wanxiang-lm-balanced-*.zip` | ~87 MB | `α=0.16`, `6M+6M` new 2g/3g | Conservative, lightweight |
+          | `fcitx5-wanxiang-lm-standard-*.zip` | ~112 MB | `α=0.18`, `9M+9M` new 2g/3g | **Recommended** best accuracy/size balance |
+          | `fcitx5-wanxiang-lm-xl-*.zip` | ~157 MB | `α=0.18`, `15M+15M` new 2g/3g | Broader long-tail phrase coverage |
+
+          ### Upstream Inputs & Checksums
+          ```
+          EOF
+          cat dist/UPSTREAM_INFO.txt >> dist/RELEASE_NOTES.md
+          cat >> dist/RELEASE_NOTES.md <<'EOF'
+          ```
+
+          ### Benchmark Summary (Ubuntu CI, `sc.dict` only)
+          ```
+          EOF
+          sed -n '/^=== SUMMARY/,/^=== DIFFS/p' dist/BENCHMARK.txt | sed '$d' >> dist/RELEASE_NOTES.md
+          cat >> dist/RELEASE_NOTES.md <<'EOF'
+          ```
+
+          ### Third-Party Licenses & Attribution
+          Each archive includes `NOTICE` and `LICENSE`. Derived language models combine data from:
+          - [amzxyz/rime-wanxiang-data](https://github.com/amzxyz/rime-wanxiang-data) (`wanxiang-lts-zh-hans.gram`) — licensed under **CC-BY-4.0** (unpacked, projected via Top-K multi-segmentation, and low-weight blended).
+          - [fcitx/libime](https://github.com/fcitx/libime) (`lm_sc.arpa`) — licensed under **LGPL-2.1-or-later**.
+          EOF
+
+      - name: Publish GitHub Release
+        if: steps.check_upstream.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.pkg.outputs.tag }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/*.zip dist/SHA256SUMS.txt dist/UPSTREAM_INFO.txt dist/BENCHMARK.txt --clobber
+            gh release edit "${TAG}" --notes-file dist/RELEASE_NOTES.md
+          else
+            gh release create "${TAG}" dist/*.zip dist/SHA256SUMS.txt dist/UPSTREAM_INFO.txt dist/BENCHMARK.txt \
+              --title "fcitx5-wanxiang-lm ${TAG}" \
+              --notes-file dist/RELEASE_NOTES.md
+          fi

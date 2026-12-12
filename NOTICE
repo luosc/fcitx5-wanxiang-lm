@@ -1,0 +1,34 @@
+THIRD-PARTY NOTICES AND DATA LICENSING
+
+The source code, build scripts, and benchmark test cases in this repository
+(fcitx5-wanxiang-lm) are licensed under the MIT License (see LICENSE).
+
+However, the prebuilt binary language model artifacts (`zh_CN.lm` and
+`zh_CN.lm.predict`) produced by this toolchain and distributed in GitHub
+Releases are derived works combining two upstream data projects and remain
+subject to their respective upstream licenses:
+
+1. Wanxiang Grammar Model (`wanxiang-lts-zh-hans.gram`)
+   - Upstream: https://github.com/amzxyz/rime-wanxiang-data (formerly RIME-LMDG)
+   - License: Creative Commons Attribution 4.0 International (CC-BY-4.0)
+   - License URL: https://creativecommons.org/licenses/by/4.0/
+   - Modifications made by this toolchain: The upstream Darts Double-Array
+     Trie `.gram` binary is unpacked into character spans, projected onto the
+     LibIME vocabulary via Top-K multi-segmentation, and blended at low weight
+     into an ARPA n-gram language model.
+   - Disclaimer: This is an independent, unofficial conversion tool and is not
+     affiliated with or endorsed by the upstream Wanxiang project.
+
+2. Fcitx5 / LibIME Simplified Chinese Language Model (`lm_sc.arpa`) and Tools
+   - Upstream: https://github.com/fcitx/libime
+   - License: GNU Lesser General Public License v2.1 or later (LGPL-2.1-or-later)
+   - License URL: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+   - Usage: Provides the base vocabulary, unigram probabilities, baseline
+     2-gram/3-gram model (`lm_sc.arpa`), and the `libime_slm_build_binary` /
+     `libime_prediction` compilers used to generate `zh_CN.lm` and
+     `zh_CN.lm.predict`. Complete build source code and scripts are included
+     in this repository for full reproducibility.
+
+Any redistribution of the prebuilt `.lm` / `.lm.predict` artifacts must retain
+this NOTICE file and comply with both CC-BY-4.0 (attribution and indication
+of modifications) and LGPL-2.1-or-later.

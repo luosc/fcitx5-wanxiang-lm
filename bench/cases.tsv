@@ -1,0 +1,73 @@
+# category	pinyin	expected
+# Category 1: Wanxiang showcase & daily colloquial spoken Chinese
+colloquial	niquzhaoguoshiba	你去找过是吧
+colloquial	tazhuzailiwuli	他住在里屋里
+colloquial	zhuzailiwu	住在里屋
+colloquial	beiziliduojiabing	杯子里多加冰
+colloquial	ganglianwantuihaolei	刚练完腿好累
+colloquial	zaoshangjiangejidan	早上煎个鸡蛋
+colloquial	zuixuanminzufeng	最炫民族风
+colloquial	tianqingsedengyanyu	天青色等烟雨
+colloquial	zhegewentiwoquchayixia	这个问题我去查一下
+colloquial	nibielaoshizheyangshuo	你别老是这样说
+colloquial	womenxiawuquhebeinaicha	我们下午去喝杯奶茶
+colloquial	nibanagewenjianfawokankan	你把那个文件发我看看
+colloquial	zuotianwanshangshuidebutaihao	昨天晚上睡得不太好
+colloquial	tashuomingtianbulaishangbanle	他说明天不来上班了
+colloquial	nijuedezhegefanganzenmeyang	你觉得这个方案怎么样
+colloquial	wodengyixiahuiquchifan	我等一下回去吃饭
+colloquial	zhejianshiqinghaimeidingxialai	这件事情还没定下来
+colloquial	nixianbiezhaojimanmanlai	你先别着急慢慢来
+colloquial	zheyanggaoxiaqubushibanfa	这样搞下去不是办法
+colloquial	nimenzhebiantianqizenmeyang	你们这边天气怎么样
+colloquial	tagangcaigeiwodadianhuale	他刚才给我打电话了
+colloquial	womenyaobuyaohuanyigedifang	我们要不要换一个地方
+colloquial	zhegedongxiyongqilaihenshunshou	这个东西用起来很顺手
+colloquial	niyoumeiyoukandaowodeshouji	你有没有看到我的手机
+colloquial	jintianjiabandaohenwancaihuijia	今天加班到很晚才回家
+colloquial	woxiangqumaiyidianshuiguohuilai	我想去买一点水果回来
+colloquial	jintianzhongwuchishenmehao	今天中午吃什么好
+colloquial	nibuyaozongshiaoyewanshouji	你不要总是熬夜玩手机
+colloquial	wozuijinzhengzaikanyibenxiaoshuo	我最近正在看一本小说
+colloquial	tamenlianggerenguanxihaihaoma	他们两个人关系还好吗
+
+# Category 2: Tech / AI / Work sentences
+tech	damoxingtuilisuduhenkuai	大模型推理速度很快
+tech	zhegeshangxiawenchuangkougoudama	这个上下文窗口够大吗
+tech	siweilianduifuzarenwuhenyoubangzhu	思维链对复杂任务很有帮助
+tech	womenxuyaoyouhuaneicunzhanyong	我们需要优化内存占用
+tech	zhegejiekoufanhuideshujuyouwenti	这个接口返回的数据有问题
+tech	xianzaiyongkaiyuanmoxingbushuhenfangbian	现在用开源模型部署很方便
+tech	shujukuchaxunxingnengxiajiangle	数据库查询性能下降了
+tech	zhegebudingxiufuleneicunxielou	这个补丁修复了内存泄漏
+tech	qingbangwojianchayixiadaimaluoji	请帮我检查一下代码逻辑
+tech	bendibushuxuyaoduoshaoxiancun	本地部署需要多少显存
+tech	ceshiyongliquanbutongguole	测试用例全部通过了
+tech	zhegesuanfadeshijianfuzadutaigao	这个算法的时间复杂度太高
+tech	woyongqianwenxieleyiduanjiaoben	我用千问写了一段脚本
+tech	duomotaimoxingzhichitupianheshipin	多模态模型支持图片和视频
+tech	qianghuaxuexikeyitishengtuilinengli	强化学习可以提升推理能力
+
+# Category 3: Short Jianpin regression guard
+jianpin	wm	我们
+jianpin	zmy	怎么样
+jianpin	sm	什么
+jianpin	bzd	不知道
+jianpin	wsm	为什么
+jianpin	yyd	有一点
+jianpin	jnt	今天
+jianpin	mgt	明天
+jianpin	zgd	这个的
+jianpin	nmy	你没有
+
+# Category 4: QWERTY neighbor typo correction guard
+qwerty	zhwge	这个
+qwerty	womwn	我们
+qwerty	shenmw	什么
+qwerty	xianzsi	现在
+qwerty	meiyoy	没有
+qwerty	keyo	可以
+qwerty	yigw	一个
+qwerty	zhidso	知道
+qwerty	shijisn	时间
+qwerty	wentu	问题

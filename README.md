@@ -6,6 +6,28 @@
 
 ## 让 Fcitx5 原生拼音（LibIME）直接用上[万象语言大模型](https://github.com/amzxyz/rime-wanxiang-data)——去 [Releases](https://github.com/luosc/fcitx5-wanxiang-lm/releases) 下载 `zh_CN.lm` 替换原文件即可生效，不用切到 Rime，也无需修改客户端代码，支持 Linux / macOS (`fcitx5-macos`) / Android (`fcitx5-android`)。
 
+### 为什么需要这个项目？
+
+原生 Fcitx5 拼音自带的语言模型（`zh_CN.lm`，33 MB）体量较小、语料偏旧，日常整句输入经常遇到几个典型痛点：
+- **口语长句容易切偏**：日常自然口语搭配不足，长句经常给出「你去找过十八」「钢炼弯腿好累」这类明显不通的首选；
+- **现代科技 / AI 语境断层**：遇到新技术或新词组合容易接不上上下文（如「思维连队」「够大骂」「复杂度抬高」），需要频繁手动选字翻页；
+- **不想为了模型折腾 Rime**：很多人更喜欢 Fcitx5 原生拼音的轻量、快响应、多端配置/词库同步与 QWERTY 邻键纠错，不想为了万象大模型而迁移并维护一套 Rime 配置。
+
+本项目把万象大模型的现代中文搭配能力直接融合进原生 `zh_CN.lm`，**专门解决原生整句不准、口语弱、新词上下文断层的问题**，同时完整保留 Fcitx5 原生简拼习惯与邻键容错（单键延迟增加不到 `0.1 ms`）。
+
+### 效果对比 Demo（Fcitx5 原生 vs 万象增强）
+
+| 场景 | 输入拼音 | Fcitx5 原生 (`33 MB`) | 万象增强 (`standard 112 MB`) |
+| :--- | :--- | :--- | :--- |
+| 日常口语 | `niquzhaoguoshiba` | 你去找过十八 | **你去找过是吧** |
+| 日常口语 | `zhuzailiwu` | 主宰礼物 | **住在里屋** |
+| 日常口语 | `tazhuzailiwuli` | 他住在离物理 | **他住在里屋里** |
+| 日常口语 | `ganglianwantuihaolei` | 钢炼弯腿好累 | **刚练完腿好累** |
+| 科技 / AI | `zhegeshangxiawenchuangkougoudama` | 这个上下文窗口够大骂 | **这个上下文窗口够大吗** |
+| 科技 / AI | `siweilianduifuzarenwuhenyoubangzhu` | 思维连队复杂任务很有帮助 | **思维链对复杂任务很有帮助** |
+| 科技 / AI | `zhegesuanfadeshijianfuzadutaigao` | 这个算法的时间复杂度抬高 | **这个算法的时间复杂度太高** |
+| 邻键纠错 | `wentu`（QWERTY 容错） | 文图 | **问题** |
+
 ## 一、为什么不能直接用 `.gram`？核心原理是什么？
 
 Fcitx5 原生拼音（`libime`）与 Rime 万象语法模型（`librime-octagram`）底层结构完全不互通：
@@ -50,16 +72,6 @@ lm_sc.arpa (完整基线模型) ──(blend_arpa, α=0.16~0.18)─────�
 | 全量无剪枝对照（未发布） | 203 MB | 5,543 万（7.65×） | 0.67 ms | 13.07 ms | 53 / 65 | 27 / 30 | 12 / 15 | 6 / 10 | 8 / 10 |
 
 > 注：`balanced` 的耗时取自早先 3 模型同台跑分（该轮官方基线逐键 0.52 ms）；`standard` / `xl` / 全量取自 5 模型同台跑分（该轮官方基线逐键 0.58 ms）。即使体量扩大 4–6 倍，单键延迟增加也控制在 **0.1 ms 以内**。
-
-典型改善案例（官方原版 → `standard` 112 MB）：
-- `niquzhaoguoshiba`：`你去找过十八` → **`你去找过是吧`**
-- `zhuzailiwu`：`主宰礼物` → **`住在里屋`**
-- `tazhuzailiwuli`：`他住在离物理` → **`他住在里屋里`**
-- `ganglianwantuihaolei`：`钢炼弯腿好累` → **`刚练完腿好累`**
-- `zhegeshangxiawenchuangkougoudama`：`这个上下文窗口够大骂` → **`这个上下文窗口够大吗`**
-- `siweilianduifuzarenwuhenyoubangzhu`：`思维连队复杂任务很有帮助` → **`思维链对复杂任务很有帮助`**
-- `zhegesuanfadeshijianfuzadutaigao`：`这个算法的时间复杂度抬高` → **`这个算法的时间复杂度太高`**
-- `wentu`（QWERTY 邻键纠错）：`文图` → **`问题`**
 
 ---
 

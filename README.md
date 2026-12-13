@@ -4,9 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/luosc/fcitx5-wanxiang-lm)](https://github.com/luosc/fcitx5-wanxiang-lm/releases)
 [![Build Release](https://github.com/luosc/fcitx5-wanxiang-lm/actions/workflows/release.yml/badge.svg)](https://github.com/luosc/fcitx5-wanxiang-lm/actions/workflows/release.yml)
 
-**让 Fcitx5 原生拼音（LibIME）直接用上[万象语言大模型](https://github.com/amzxyz/rime-wanxiang-data)**——去 [Releases](https://github.com/luosc/fcitx5-wanxiang-lm/releases) 下载 `zh_CN.lm` 替换原文件即可生效，不用切到 Rime，也无需修改客户端代码，支持 **Linux / macOS (`fcitx5-macos`) / Android (`fcitx5-android`)**。
-
----
+## 让 Fcitx5 原生拼音（LibIME）直接用上[万象语言大模型](https://github.com/amzxyz/rime-wanxiang-data)——去 [Releases](https://github.com/luosc/fcitx5-wanxiang-lm/releases) 下载 `zh_CN.lm` 替换原文件即可生效，不用切到 Rime，也无需修改客户端代码，支持 Linux / macOS (`fcitx5-macos`) / Android (`fcitx5-android`)。
 
 ## 一、为什么不能直接用 `.gram`？核心原理是什么？
 

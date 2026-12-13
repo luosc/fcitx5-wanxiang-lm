@@ -15,17 +15,17 @@
 - **本项目的解法：鱼与熊掌兼得**
   把万象大模型的上下文搭配能力低权重融入原生 `zh_CN.lm`，**在完整保留 LibIME 邻键纠错与简拼习惯的前提下**，直接拉高整句准确率（7,346 句纯原生 `67.32% → 71.17%`，叠雾凇 `67.91% → 71.30%`，单键延迟增加不到 `0.1 ms`）。
 
-### 效果对比 Demo（仅替换 `zh_CN.lm`，纯原生 `sc.dict`，无任何个人/第三方词库）
+### 效果对比 Demo（`sc.dict` + 雾凇词库 `rime_ice.dict`，仅替换 `zh_CN.lm`，无个人词库）
 
-| 场景 | 输入拼音 | Fcitx5 原生 (`33 MB`) | 万象增强 (`standard 112 MB`) |
+| 场景 | 输入拼音 | 雾凇 + 原生 `zh_CN.lm` (`33 MB`) | 雾凇 + 万象增强 (`xl 157 MB`) |
 | :--- | :--- | :--- | :--- |
 | 日常口语 | `niquzhaoguoshiba` | 你去找过十八 | **你去找过是吧** |
 | 日常口语 | `zhuzailiwu` | 主宰礼物 | **住在里屋** |
 | 日常口语 | `tazhuzailiwuli` | 他住在离物理 | **他住在里屋里** |
 | 日常口语 | `ganglianwantuihaolei` | 钢炼弯腿好累 | **刚练完腿好累** |
-| 科技 / AI | `zhegeshangxiawenchuangkougoudama` | 这个上下文窗口够大骂 | **这个上下文窗口够大吗** |
+| 科技 / AI | `zhegeshangxiawenchuangkougoudama` | 这个上下文创口钩大妈 | **这个上下文窗口够大吗** |
 | 科技 / AI | `zhegesuanfadeshijianfuzadutaigao` | 这个算法的时间复杂度抬高 | **这个算法的时间复杂度太高** |
-| 邻键纠错 | `wentu`（QWERTY 容错） | 文图 | **问题** |
+| 邻键纠错 | `zhwge`（QWERTY 容错） | 这五个 | **这个** |
 
 ## 一、为什么不能直接用 `.gram`？核心原理是什么？
 

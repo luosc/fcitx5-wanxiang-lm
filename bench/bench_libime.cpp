@@ -1,12 +1,15 @@
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <memory>
 #include <numeric>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "libime/core/languagemodel.h"
@@ -99,12 +102,60 @@ static const std::vector<TestCase> kBuiltinTests = {
 
 struct RunResult {
     double load_ms = 0.0;
+    double eval_ms = 0.0;
     double mean_key_us = 0.0;
     double p95_key_us = 0.0;
     double mean_sent_ms = 0.0;
     std::vector<std::string> top1;
     std::vector<std::string> top3;
 };
+
+static std::vector<uint32_t> utf8_to_u32(const std::string &s) {
+    std::vector<uint32_t> out;
+    out.reserve(s.size());
+    size_t i = 0;
+    while (i < s.size()) {
+        uint8_t b = static_cast<uint8_t>(s[i]);
+        uint32_t cp = 0;
+        if (b < 0x80) {
+            cp = b;
+            i += 1;
+        } else if ((b & 0xE0) == 0xC0 && i + 1 < s.size()) {
+            cp = ((b & 0x1FU) << 6) | (static_cast<uint8_t>(s[i + 1]) & 0x3FU);
+            i += 2;
+        } else if ((b & 0xF0) == 0xE0 && i + 2 < s.size()) {
+            cp = ((b & 0x0FU) << 12) | ((static_cast<uint8_t>(s[i + 1]) & 0x3FU) << 6) |
+                 (static_cast<uint8_t>(s[i + 2]) & 0x3FU);
+            i += 3;
+        } else if ((b & 0xF8) == 0xF0 && i + 3 < s.size()) {
+            cp = ((b & 0x07U) << 18) | ((static_cast<uint8_t>(s[i + 1]) & 0x3FU) << 12) |
+                 ((static_cast<uint8_t>(s[i + 2]) & 0x3FU) << 6) | (static_cast<uint8_t>(s[i + 3]) & 0x3FU);
+            i += 4;
+        } else {
+            cp = b;
+            i += 1;
+        }
+        out.push_back(cp);
+    }
+    return out;
+}
+
+static size_t levenshtein_u32(const std::vector<uint32_t> &a, const std::vector<uint32_t> &b) {
+    size_t n = a.size(), m = b.size();
+    if (n < m) return levenshtein_u32(b, a);
+    if (m == 0) return n;
+    std::vector<size_t> prev(m + 1), cur(m + 1);
+    std::iota(prev.begin(), prev.end(), 0);
+    for (size_t i = 1; i <= n; ++i) {
+        cur[0] = i;
+        for (size_t j = 1; j <= m; ++j) {
+            size_t cost = (a[i - 1] == b[j - 1]) ? 0 : 1;
+            cur[j] = std::min({cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost});
+        }
+        std::swap(prev, cur);
+    }
+    return prev[m];
+}
 
 static std::vector<TestCase> load_cases_tsv(const char *path) {
     std::ifstream ifs(path);
@@ -129,7 +180,7 @@ static std::vector<TestCase> load_cases_tsv(const char *path) {
 }
 
 RunResult run_model(const char *lm_path, const char *sc_dict, const char *extra_dict, const char *user_dict,
-                    const std::vector<TestCase> &tests) {
+                    const std::vector<TestCase> &tests, int rounds, bool use_correction, bool collect_top3) {
     RunResult res;
     auto t0 = std::chrono::steady_clock::now();
     auto lm_file = std::make_shared<libime::StaticLanguageModelFile>(lm_path);
@@ -151,69 +202,105 @@ RunResult run_model(const char *lm_path, const char *sc_dict, const char *extra_
     ime.setNBest(2);
     ime.setBeamSize(20);
     ime.setFrameSize(50);
-    ime.setCorrectionProfile(std::make_shared<libime::PinyinCorrectionProfile>(
-        libime::BuiltinPinyinCorrectionProfile::Qwerty));
-    ime.setFuzzyFlags(libime::PinyinFuzzyFlag::Correction);
+    if (use_correction) {
+        ime.setCorrectionProfile(std::make_shared<libime::PinyinCorrectionProfile>(
+            libime::BuiltinPinyinCorrectionProfile::Qwerty));
+        ime.setFuzzyFlags(libime::PinyinFuzzyFlag::Correction);
+    } else {
+        ime.setFuzzyFlags(libime::PinyinFuzzyFlags{});
+    }
 
     libime::PinyinContext ctx(&ime);
 
-    // Warmup + collect outputs
+    // Collect outputs
     res.top1.resize(tests.size());
-    res.top3.resize(tests.size());
+    if (collect_top3) res.top3.resize(tests.size());
+    auto e0 = std::chrono::steady_clock::now();
     for (size_t i = 0; i < tests.size(); ++i) {
         ctx.clear();
-        for (const char *p = tests[i].pinyin.c_str(); *p; ++p) {
-            ctx.type(p, 1);
+        if (rounds == 0) {
+            ctx.type(tests[i].pinyin.c_str(), tests[i].pinyin.size());
+        } else {
+            for (const char *p = tests[i].pinyin.c_str(); *p; ++p) {
+                ctx.type(p, 1);
+            }
         }
         const auto &cands = ctx.candidates();
         res.top1[i] = cands.empty() ? "" : cands[0].toString();
-        std::string s3;
-        for (size_t k = 0; k < std::min<size_t>(3, cands.size()); ++k) {
-            if (k) s3 += " / ";
-            s3 += cands[k].toString();
-        }
-        res.top3[i] = std::move(s3);
-    }
-
-    // Timed benchmark (5 rounds, incremental key-by-key)
-    std::vector<double> key_us;
-    std::vector<double> sent_ms;
-    key_us.reserve(5000);
-    sent_ms.reserve(tests.size() * 5);
-
-    for (int r = 0; r < 5; ++r) {
-        for (const auto &tc : tests) {
-            ctx.clear();
-            auto s0 = std::chrono::steady_clock::now();
-            for (const char *p = tc.pinyin.c_str(); *p; ++p) {
-                auto k0 = std::chrono::steady_clock::now();
-                ctx.type(p, 1);
-                auto k1 = std::chrono::steady_clock::now();
-                key_us.push_back(std::chrono::duration<double, std::micro>(k1 - k0).count());
+        if (collect_top3) {
+            std::string s3;
+            for (size_t k = 0; k < std::min<size_t>(3, cands.size()); ++k) {
+                if (k) s3 += " / ";
+                s3 += cands[k].toString();
             }
-            auto s1 = std::chrono::steady_clock::now();
-            sent_ms.push_back(std::chrono::duration<double, std::milli>(s1 - s0).count());
+            res.top3[i] = std::move(s3);
         }
     }
+    auto e1 = std::chrono::steady_clock::now();
+    res.eval_ms = std::chrono::duration<double, std::milli>(e1 - e0).count();
 
-    std::sort(key_us.begin(), key_us.end());
-    res.mean_key_us = std::accumulate(key_us.begin(), key_us.end(), 0.0) / key_us.size();
-    res.p95_key_us = key_us[static_cast<size_t>(key_us.size() * 0.95)];
-    res.mean_sent_ms = std::accumulate(sent_ms.begin(), sent_ms.end(), 0.0) / sent_ms.size();
+    if (rounds > 0) {
+        // Timed benchmark (incremental key-by-key)
+        std::vector<double> key_us;
+        std::vector<double> sent_ms;
+        key_us.reserve(tests.size() * 15 * static_cast<size_t>(rounds));
+        sent_ms.reserve(tests.size() * static_cast<size_t>(rounds));
+
+        for (int r = 0; r < rounds; ++r) {
+            for (const auto &tc : tests) {
+                ctx.clear();
+                auto s0 = std::chrono::steady_clock::now();
+                for (const char *p = tc.pinyin.c_str(); *p; ++p) {
+                    auto k0 = std::chrono::steady_clock::now();
+                    ctx.type(p, 1);
+                    auto k1 = std::chrono::steady_clock::now();
+                    key_us.push_back(std::chrono::duration<double, std::micro>(k1 - k0).count());
+                }
+                auto s1 = std::chrono::steady_clock::now();
+                sent_ms.push_back(std::chrono::duration<double, std::milli>(s1 - s0).count());
+            }
+        }
+
+        std::sort(key_us.begin(), key_us.end());
+        res.mean_key_us = std::accumulate(key_us.begin(), key_us.end(), 0.0) / key_us.size();
+        res.p95_key_us = key_us[static_cast<size_t>(key_us.size() * 0.95)];
+        res.mean_sent_ms = std::accumulate(sent_ms.begin(), sent_ms.end(), 0.0) / sent_ms.size();
+    } else {
+        res.mean_sent_ms = res.eval_ms / std::max<size_t>(1, tests.size());
+    }
     return res;
 }
 
 int main(int argc, char **argv) {
     const char *cases_path = nullptr;
+    int rounds = 5;
+    bool show_diffs = true;
+    bool use_correction = true;
+
     int argi = 1;
-    if (argi + 1 < argc && std::strcmp(argv[argi], "--cases") == 0) {
-        cases_path = argv[argi + 1];
-        argi += 2;
+    while (argi < argc && std::strncmp(argv[argi], "--", 2) == 0) {
+        if (std::strcmp(argv[argi], "--cases") == 0 && argi + 1 < argc) {
+            cases_path = argv[argi + 1];
+            argi += 2;
+        } else if (std::strcmp(argv[argi], "--rounds") == 0 && argi + 1 < argc) {
+            rounds = std::atoi(argv[argi + 1]);
+            argi += 2;
+        } else if (std::strcmp(argv[argi], "--no-diffs") == 0) {
+            show_diffs = false;
+            argi += 1;
+        } else if (std::strcmp(argv[argi], "--no-correction") == 0) {
+            use_correction = false;
+            argi += 1;
+        } else {
+            std::fprintf(stderr, "Unknown option: %s\n", argv[argi]);
+            return 1;
+        }
     }
     if (argc - argi < 4) {
-        std::fprintf(stderr,
-                     "Usage: %s [--cases cases.tsv] <sc.dict> <extra.dict|-> <user.dict|-> <lm_A> [lm_B ...]\n",
-                     argv[0]);
+        std::fprintf(
+            stderr,
+            "Usage: %s [--cases cases.tsv] [--rounds N] [--no-diffs] [--no-correction] <sc.dict> <extra.dict|-> <user.dict|-> <lm_A> [lm_B ...]\n",
+            argv[0]);
         return 1;
     }
     const char *sc_dict = argv[argi++];
@@ -226,34 +313,76 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    // Pre-decode expected strings to UTF-32 codepoints for fast character accuracy calculation
+    std::vector<std::vector<uint32_t>> expected_u32(tests.size());
+    std::vector<std::string> cat_order;
+    std::unordered_map<std::string, size_t> cat_idx;
+    for (size_t i = 0; i < tests.size(); ++i) {
+        expected_u32[i] = utf8_to_u32(tests[i].expected);
+        if (cat_idx.find(tests[i].cat) == cat_idx.end()) {
+            cat_idx[tests[i].cat] = cat_order.size();
+            cat_order.push_back(tests[i].cat);
+        }
+    }
+
     std::vector<const char *> lm_paths;
     std::vector<RunResult> results;
     for (int i = argi; i < argc; ++i) {
         lm_paths.push_back(argv[i]);
-        results.push_back(run_model(argv[i], sc_dict, extra_dict, user_dict, tests));
+        results.push_back(run_model(argv[i], sc_dict, extra_dict, user_dict, tests, rounds, use_correction, show_diffs));
     }
 
-    std::printf("\n=== SUMMARY (%zu cases) ===\n", tests.size());
+    std::printf("\n=== SUMMARY (%zu cases, correction=%s) ===\n", tests.size(), use_correction ? "on" : "off");
+    struct CatStats {
+        size_t n = 0;
+        size_t exact = 0;
+        size_t gold_chars = 0;
+        size_t edit_dist = 0;
+    };
+
     for (size_t m = 0; m < lm_paths.size(); ++m) {
-        int exact_all = 0, exact_col = 0, exact_tech = 0, exact_jp = 0, exact_qw = 0;
-        int tot_col = 0, tot_tech = 0, tot_jp = 0, tot_qw = 0;
+        size_t tot_exact = 0, tot_gold_chars = 0, tot_edit_dist = 0;
+        std::vector<CatStats> cats(cat_order.size());
+
         for (size_t i = 0; i < tests.size(); ++i) {
             bool ok = (results[m].top1[i] == tests[i].expected);
-            if (ok) exact_all++;
-            const std::string &cat = tests[i].cat;
-            if (cat == "colloquial") { tot_col++; if (ok) exact_col++; }
-            else if (cat == "tech") { tot_tech++; if (ok) exact_tech++; }
-            else if (cat == "jianpin") { tot_jp++; if (ok) exact_jp++; }
-            else if (cat == "qwerty") { tot_qw++; if (ok) exact_qw++; }
+            const auto &gold_u32 = expected_u32[i];
+            size_t dist = ok ? 0 : levenshtein_u32(utf8_to_u32(results[m].top1[i]), gold_u32);
+
+            tot_exact += ok ? 1 : 0;
+            tot_gold_chars += gold_u32.size();
+            tot_edit_dist += dist;
+
+            auto &cs = cats[cat_idx[tests[i].cat]];
+            cs.n++;
+            cs.exact += ok ? 1 : 0;
+            cs.gold_chars += gold_u32.size();
+            cs.edit_dist += dist;
         }
+
+        double all_sent_pct = 100.0 * tot_exact / std::max<size_t>(1, tests.size());
+        double all_char_pct = 100.0 * (1.0 - static_cast<double>(tot_edit_dist) / std::max<size_t>(1, tot_gold_chars));
+
         std::printf("Model [%zu] %s\n", m, lm_paths[m]);
-        std::printf("  Load: %.1f ms | Key mean: %.1f us (P95: %.1f us) | Sent mean: %.2f ms\n",
-                    results[m].load_ms, results[m].mean_key_us, results[m].p95_key_us, results[m].mean_sent_ms);
-        std::printf("  Exact Top-1: ALL=%d/%zu | colloquial=%d/%d | tech=%d/%d | jianpin=%d/%d | qwerty=%d/%d\n",
-                    exact_all, tests.size(), exact_col, tot_col, exact_tech, tot_tech, exact_jp, tot_jp, exact_qw, tot_qw);
+        if (rounds > 0) {
+            std::printf("  Load: %.1f ms | Key mean: %.1f us (P95: %.1f us) | Sent mean: %.2f ms\n",
+                        results[m].load_ms, results[m].mean_key_us, results[m].p95_key_us, results[m].mean_sent_ms);
+        } else {
+            std::printf("  Load: %.1f ms | Eval total: %.1f ms (%.2f ms/sent)\n",
+                        results[m].load_ms, results[m].eval_ms, results[m].mean_sent_ms);
+        }
+        std::printf("  ALL: sent=%zu/%zu (%.2f%%) | char=%.2f%% (gold_chars=%zu)\n",
+                    tot_exact, tests.size(), all_sent_pct, all_char_pct, tot_gold_chars);
+        for (size_t c = 0; c < cat_order.size(); ++c) {
+            const auto &cs = cats[c];
+            double s_pct = 100.0 * cs.exact / std::max<size_t>(1, cs.n);
+            double c_pct = 100.0 * (1.0 - static_cast<double>(cs.edit_dist) / std::max<size_t>(1, cs.gold_chars));
+            std::printf("    [%s] sent=%zu/%zu (%.2f%%) | char=%.2f%%\n",
+                        cat_order[c].c_str(), cs.exact, cs.n, s_pct, c_pct);
+        }
     }
 
-    if (results.size() >= 2) {
+    if (show_diffs && results.size() >= 2) {
         std::printf("\n=== DIFFS (Model 0 vs others) ===\n");
         for (size_t i = 0; i < tests.size(); ++i) {
             bool any_diff = false;

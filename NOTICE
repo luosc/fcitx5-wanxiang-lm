@@ -32,3 +32,11 @@ subject to their respective upstream licenses:
 Any redistribution of the prebuilt `.lm` / `.lm.predict` artifacts must retain
 this NOTICE file and comply with both CC-BY-4.0 (attribution and indication
 of modifications) and LGPL-2.1-or-later.
+
+3. Benchmark Corpora and Evaluation Methodology (Optional On-Demand Download)
+   - `scripts/fetch_benchmark.py` downloads public test corpora on demand from:
+     - `amzxyz/rime-wanxiang-data` (https://github.com/amzxyz/rime-wanxiang-data)
+     - `gaboolic/rime-schema-compare` (https://github.com/gaboolic/rime-schema-compare)
+   - Sentence segmentation/filtering follows `text_pipeline.py` from
+     `gaboolic/rime-schema-compare`. Upstream test corpora are not redistributed
+     in this Git repository or its Release archives.

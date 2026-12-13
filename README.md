@@ -4,9 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/luosc/fcitx5-wanxiang-lm)](https://github.com/luosc/fcitx5-wanxiang-lm/releases)
 [![Build Release](https://github.com/luosc/fcitx5-wanxiang-lm/actions/workflows/release.yml/badge.svg)](https://github.com/luosc/fcitx5-wanxiang-lm/actions/workflows/release.yml)
 
-**把 [万象拼音语法模型（`wanxiang-lts-zh-hans.gram`）](https://github.com/amzxyz/rime-wanxiang-data) 离线投影并低权重融合进 Fcitx5 原生语言模型（`zh_CN.lm` / `zh_CN.lm.predict`），无需修改客户端一行代码，直接通吃 Linux、macOS (`fcitx5-macos`) 与 Android (`fcitx5-android`)。**
-
-> Project and low-weight blend Rime Wanxiang's `.gram` language model into native Fcitx5/LibIME `zh_CN.lm` + `zh_CN.lm.predict` — drop-in replacement for Linux, macOS, and Android with zero client code changes.
+**让 Fcitx5 原生拼音（LibIME）直接用上[万象语言大模型](https://github.com/amzxyz/rime-wanxiang-data)**——去 [Releases](https://github.com/luosc/fcitx5-wanxiang-lm/releases) 下载 `zh_CN.lm` 替换原文件即可生效，不用切到 Rime，也无需修改客户端代码，支持 **Linux / macOS (`fcitx5-macos`) / Android (`fcitx5-android`)**。
 
 ---
 
